@@ -1,0 +1,10 @@
+pywebview>=4.0
+audible==0.8.2
+httpx>=0.20,<0.24
+pycryptodome>=3.19
+beautifulsoup4
+Pillow
+pbkdf2
+pyaes
+rsa
+py2app
