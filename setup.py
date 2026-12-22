@@ -38,8 +38,8 @@ OPTIONS = {
         'CFBundleName': 'Alima',
         'CFBundleDisplayName': 'Alima',
         'CFBundleIdentifier': 'net.snowskeleton.alima',
-        'CFBundleVersion': '1.0.0',
-        'CFBundleShortVersionString': '1.0.0',
+        'CFBundleVersion': '0.3',
+        'CFBundleShortVersionString': '0.3',
         'NSHighResolutionCapable': True,
     },
 }

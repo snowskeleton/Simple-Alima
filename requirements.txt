@@ -1,9 +1,9 @@
 pywebview>=4.0
-audible==0.8.2
-httpx>=0.20,<0.24
+audible==0.13.1
+httpx==0.28.1
 pycryptodome>=3.19
 beautifulsoup4
-Pillow
+Pillow>=12.3.0
 pbkdf2
 pyaes
 rsa

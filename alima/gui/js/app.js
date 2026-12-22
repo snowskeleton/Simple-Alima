@@ -32,7 +32,8 @@ const App = {
         await waitForApi();
 
         const state = await API.getAuthState();
-        if (state.logged_in) {
+        document.getElementById('reauth-notice').classList.toggle('hidden', !state.needs_reauth);
+        if (state.logged_in && !state.needs_reauth) {
             await this.showScreen('main');
         } else {
             await this.showScreen('login');
