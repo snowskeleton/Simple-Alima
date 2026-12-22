@@ -36,6 +36,22 @@
                     </svg>
                 </button>
                 <button id="download-all-btn" class="btn btn-secondary" title="Download All">Download All</button>
+                <div class="queue-wrap">
+                    <button id="queue-btn" class="hidden" title="Download Queue">
+                        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                            <line x1="8" y1="6" x2="21" y2="6"></line>
+                            <line x1="8" y1="12" x2="21" y2="12"></line>
+                            <line x1="8" y1="18" x2="21" y2="18"></line>
+                            <line x1="3" y1="6" x2="3.01" y2="6"></line>
+                            <line x1="3" y1="12" x2="3.01" y2="12"></line>
+                            <line x1="3" y1="18" x2="3.01" y2="18"></line>
+                        </svg>
+                        <span id="queue-badge">0</span>
+                    </button>
+                    <div id="queue-dropdown" class="hidden">
+                        <div class="queue-list"></div>
+                    </div>
+                </div>
                 <button id="open-folder-btn" class="btn btn-icon" title="Open Download Folder">
                     <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
                         <path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"></path>
@@ -84,6 +100,13 @@
                 <div class="setting-row">
                     <label>Marketplace</label>
                     <span id="marketplace-display" class="setting-detail"></span>
+                </div>
+                <div class="setting-row">
+                    <label>Concurrent Downloads</label>
+                    <div class="setting-value">
+                        <input type="number" id="concurrent-downloads-input" class="concurrent-input" min="1" max="16" />
+                        <span class="setting-hint">threads</span>
+                    </div>
                 </div>
                 <div class="setting-row setting-row-danger">
                     <button id="sign-out-btn" class="btn btn-danger">Sign Out</button>

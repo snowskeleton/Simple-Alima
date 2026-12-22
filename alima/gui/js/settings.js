@@ -3,6 +3,7 @@ const Settings = {
         const settings = await API.getSettings();
         document.getElementById('download-path-display').textContent = settings.download_path || 'Not set';
         document.getElementById('marketplace-display').textContent = settings.marketplace || 'us';
+        document.getElementById('concurrent-downloads-input').value = settings.concurrent_downloads || 2;
         document.getElementById('settings-modal').classList.remove('hidden');
     },
 
@@ -24,6 +25,13 @@ const Settings = {
         document.getElementById('sign-out-btn').addEventListener('click', async () => {
             this.hide();
             await Auth.signOut();
+        });
+
+        document.getElementById('concurrent-downloads-input').addEventListener('change', (e) => {
+            const val = parseInt(e.target.value, 10);
+            if (val >= 1 && val <= 16) {
+                API.setConcurrentDownloads(val);
+            }
         });
 
         // Close modal on backdrop click

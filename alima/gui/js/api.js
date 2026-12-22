@@ -46,6 +46,9 @@ const API = {
     downloadBook(asin)          { return this._call('download_book', asin); },
     downloadAll()               { return this._call('download_all'); },
     getDownloadStatuses()       { return this._call('get_download_statuses'); },
+    cancelDownload(asin)        { return this._call('cancel_download', asin); },
+    cancelAllDownloads()        { return this._call('cancel_all_downloads'); },
+    setConcurrentDownloads(n)   { return this._call('set_concurrent_downloads', n); },
     revealFile(path)            { return this._call('reveal_file', path); },
     openDownloadFolder()        { return this._call('open_download_folder'); },
 };

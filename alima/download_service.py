@@ -3,6 +3,7 @@ import os
 import shutil
 import threading
 from collections import OrderedDict
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 import httpx
@@ -10,9 +11,16 @@ from audible.aescipher import decrypt_voucher_from_licenserequest
 
 from . import snowcrypt
 from .config import Config
+from .download_db import DownloadDB
 from .utils import sanitize_filename
 
 logger = logging.getLogger(__name__)
+
+
+class _CancelledError(Exception):
+    def __init__(self, asin):
+        self.asin = asin
+        super().__init__(f"Download cancelled for {asin}")
 
 
 class DownloadStatus:
@@ -25,18 +33,26 @@ class DownloadStatus:
 
 
 class DownloadService:
-    def __init__(self, config: Config):
+    def __init__(self, config: Config, download_db: DownloadDB):
         self.config = config
+        self.db = download_db
         self._queue = OrderedDict()
         self._statuses = {}
         self._lock = threading.Lock()
-        self._thread = None
-        self._running = False
+        self._cancel_events = {}   # asin -> threading.Event
+        self._active_asins = set()
+        self._executor = None
+
+    def _ensure_executor(self):
+        if self._executor is None:
+            self._executor = ThreadPoolExecutor(
+                max_workers=self.config.concurrent_downloads
+            )
 
     def get_statuses(self):
         with self._lock:
             result = dict(self._statuses)
-            for asin, filepath in self.config.downloaded_asins.items():
+            for asin, filepath in self.db.get_all_downloaded().items():
                 if asin not in result:
                     result[asin] = {
                         "status": DownloadStatus.DONE,
@@ -53,7 +69,7 @@ class DownloadService:
             ):
                 return {"queued": False, "error": "Already in progress"}
 
-            if self.config.is_downloaded(asin):
+            if self.db.is_downloaded(asin):
                 return {"queued": False, "error": "Already downloaded"}
 
             self._statuses[asin] = {"status": DownloadStatus.QUEUED}
@@ -63,7 +79,7 @@ class DownloadService:
                 "auth_service": auth_service,
             }
 
-        self._ensure_worker()
+        self._dispatch()
         return {"queued": True}
 
     def queue_all(self, books, auth_service):
@@ -72,7 +88,7 @@ class DownloadService:
             asin = book.get("asin")
             if not asin:
                 continue
-            if self.config.is_downloaded(asin):
+            if self.db.is_downloaded(asin):
                 continue
             with self._lock:
                 if asin in self._statuses and self._statuses[asin]["status"] in (
@@ -86,32 +102,78 @@ class DownloadService:
                 count += 1
         return {"queued": count}
 
-    def _ensure_worker(self):
-        if self._thread is None or not self._thread.is_alive():
-            self._running = True
-            self._thread = threading.Thread(target=self._worker, daemon=True)
-            self._thread.start()
-
-    def _worker(self):
-        while True:
-            with self._lock:
-                if not self._queue:
-                    self._running = False
-                    return
+    def _dispatch(self):
+        self._ensure_executor()
+        with self._lock:
+            available = self.config.concurrent_downloads - len(self._active_asins)
+            to_start = []
+            while available > 0 and self._queue:
                 asin, entry = next(iter(self._queue.items()))
                 del self._queue[asin]
+                cancel_event = threading.Event()
+                self._cancel_events[asin] = cancel_event
+                self._active_asins.add(asin)
+                to_start.append((entry, cancel_event))
+                available -= 1
 
+        for entry, cancel_event in to_start:
+            self._executor.submit(self._worker_wrapper, entry, cancel_event)
+
+    def _worker_wrapper(self, entry, cancel_event):
+        asin = entry["asin"]
+        try:
             self._process_download(
-                entry["asin"],
+                asin,
                 entry["book_info"],
                 entry["auth_service"],
+                cancel_event,
             )
+        finally:
+            with self._lock:
+                self._active_asins.discard(asin)
+                self._cancel_events.pop(asin, None)
+            self._dispatch()
 
-    def _process_download(self, asin, book_info, auth_service):
+    def cancel_download(self, asin):
+        with self._lock:
+            # If queued, just remove from queue and clear status
+            if asin in self._queue:
+                del self._queue[asin]
+                self._statuses.pop(asin, None)
+                return {"cancelled": True}
+
+            # If active, set cancel event
+            cancel_event = self._cancel_events.get(asin)
+            if cancel_event:
+                cancel_event.set()
+                return {"cancelled": True}
+
+        return {"cancelled": False}
+
+    def cancel_all(self):
+        with self._lock:
+            self._queue.clear()
+            # Set all cancel events
+            for event in self._cancel_events.values():
+                event.set()
+            # Clear statuses for queued items (active ones will be cleared by their handlers)
+            to_remove = [
+                asin for asin, s in self._statuses.items()
+                if s["status"] == DownloadStatus.QUEUED
+            ]
+            for asin in to_remove:
+                del self._statuses[asin]
+        return {"cancelled": True}
+
+    def _process_download(self, asin, book_info, auth_service, cancel_event):
         try:
             logger.info(f"Starting download for {asin}: {book_info.get('title')}")
             with self._lock:
                 self._statuses[asin] = {"status": DownloadStatus.DOWNLOADING, "progress": 0}
+
+            # Cancel check 1: before license request
+            if cancel_event.is_set():
+                raise _CancelledError(asin)
 
             client = auth_service.get_client()
 
@@ -149,33 +211,38 @@ class DownloadService:
             if not download_url:
                 raise ValueError("Could not find download URL")
 
+            # Cancel check 2: before download stream
+            if cancel_event.is_set():
+                raise _CancelledError(asin)
+
             # Download .aaxc file
             self.config.TEMP_DIR.mkdir(parents=True, exist_ok=True)
             aaxc_path = self.config.TEMP_DIR / f"{asin}.aaxc"
 
             is_cloudfront = "cloudfront.net" in download_url.lower()
-            if is_cloudfront:
-                headers = {"User-Agent": "Audible/671 CFNetwork/1240.0.4 Darwin/20.6.0"}
-                with httpx.stream("GET", download_url, headers=headers, follow_redirects=True, timeout=600) as resp:
-                    resp.raise_for_status()
-                    total = int(resp.headers.get("content-length", 0))
-                    downloaded = 0
-                    with open(aaxc_path, "wb") as f:
-                        for chunk in resp.iter_bytes(chunk_size=65536):
-                            f.write(chunk)
-                            downloaded += len(chunk)
-                            if total > 0:
-                                progress = int(downloaded / total * 100)
-                                with self._lock:
-                                    self._statuses[asin] = {
-                                        "status": DownloadStatus.DOWNLOADING,
-                                        "progress": progress,
-                                    }
-            else:
-                resp = httpx.get(download_url, follow_redirects=True, timeout=600)
+            headers = {"User-Agent": "Audible/671 CFNetwork/1240.0.4 Darwin/20.6.0"} if is_cloudfront else {}
+            with httpx.stream("GET", download_url, headers=headers, follow_redirects=True, timeout=600) as resp:
                 resp.raise_for_status()
+                total = int(resp.headers.get("content-length", 0))
+                downloaded = 0
                 with open(aaxc_path, "wb") as f:
-                    f.write(resp.content)
+                    for chunk in resp.iter_bytes(chunk_size=65536):
+                        # Cancel check 3: inside chunk loop
+                        if cancel_event.is_set():
+                            raise _CancelledError(asin)
+                        f.write(chunk)
+                        downloaded += len(chunk)
+                        if total > 0:
+                            progress = int(downloaded / total * 100)
+                            with self._lock:
+                                self._statuses[asin] = {
+                                    "status": DownloadStatus.DOWNLOADING,
+                                    "progress": progress,
+                                }
+
+            # Cancel check 4: before decryption
+            if cancel_event.is_set():
+                raise _CancelledError(asin)
 
             # Get decryption key/iv from voucher
             voucher = decrypt_voucher_from_licenserequest(
@@ -193,7 +260,7 @@ class DownloadService:
             snowcrypt.decrypt_aaxc(str(aaxc_path), str(temp_m4a), voucher["key"], voucher["iv"])
 
             # Move to final location
-            dest_dir = Path(self.config.download_path) / author
+            dest_dir = Path(self.config.download_path)
             dest_dir.mkdir(parents=True, exist_ok=True)
             dest_path = dest_dir / f"{title}.m4a"
 
@@ -209,13 +276,27 @@ class DownloadService:
                 aaxc_path.unlink()
 
             # Record as downloaded
-            self.config.mark_downloaded(asin, str(dest_path))
+            self.db.mark_downloaded(
+                asin, str(dest_path),
+                title=book_info.get("title"),
+                author=book_info.get("author"),
+            )
 
             with self._lock:
                 self._statuses[asin] = {
                     "status": DownloadStatus.DONE,
                     "path": str(dest_path),
                 }
+
+        except _CancelledError:
+            logger.info(f"Download cancelled for {asin}")
+            with self._lock:
+                self._statuses.pop(asin, None)
+            # Clean up temp files
+            for ext in (".aaxc", ".m4a"):
+                temp = self.config.TEMP_DIR / f"{asin}{ext}"
+                if temp.exists():
+                    temp.unlink()
 
         except Exception as e:
             logger.exception(f"Download failed for {asin}: {e}")

@@ -548,7 +548,6 @@ body {
 .progress-ring .ring-fg {
     stroke: var(--accent);
     stroke-linecap: round;
-    transition: stroke-dashoffset 0.3s ease;
 }
 
 .progress-ring.decrypting .ring-fg {
@@ -564,4 +563,201 @@ body {
 /* ---- Refresh animation ---- */
 .btn-icon.spinning svg {
     animation: spin 0.8s linear infinite;
+}
+
+/* ---- Queue Indicator ---- */
+.queue-wrap {
+    position: relative;
+}
+
+#queue-btn {
+    position: relative;
+    background: transparent;
+    border: none;
+    cursor: pointer;
+    padding: 6px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    border-radius: var(--radius-sm);
+    color: var(--text-secondary);
+    font-family: inherit;
+    transition: all 0.15s ease;
+}
+
+#queue-btn:hover {
+    background: var(--bg-tertiary);
+    color: var(--text);
+}
+
+#queue-btn:active {
+    transform: scale(0.97);
+}
+
+#queue-badge {
+    position: absolute;
+    top: 0;
+    right: 0;
+    background: var(--accent);
+    color: #fff;
+    font-size: 10px;
+    font-weight: 700;
+    min-width: 16px;
+    height: 16px;
+    line-height: 16px;
+    text-align: center;
+    border-radius: 8px;
+    padding: 0 4px;
+    pointer-events: none;
+}
+
+#queue-dropdown {
+    position: absolute;
+    top: calc(100% + 6px);
+    right: 0;
+    background: var(--card-bg);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    box-shadow: var(--card-shadow-hover);
+    min-width: 260px;
+    max-height: 300px;
+    overflow-y: auto;
+    z-index: 50;
+}
+
+.queue-list {
+    padding: 6px 0;
+}
+
+.queue-item {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 8px 14px;
+    gap: 12px;
+}
+
+.queue-item + .queue-item {
+    border-top: 1px solid var(--border);
+}
+
+.queue-item-title {
+    font-size: 13px;
+    color: var(--text);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    flex: 1;
+    min-width: 0;
+}
+
+.queue-item-status {
+    font-size: 11px;
+    font-weight: 600;
+    padding: 2px 8px;
+    border-radius: 8px;
+    text-transform: uppercase;
+    letter-spacing: 0.3px;
+    white-space: nowrap;
+    flex-shrink: 0;
+}
+
+/* ---- Cancel Overlay on Progress Ring ---- */
+.progress-ring-wrap {
+    position: relative;
+    width: 32px;
+    height: 32px;
+    cursor: pointer;
+    flex-shrink: 0;
+}
+
+.cancel-overlay {
+    position: absolute;
+    top: 0;
+    left: 0;
+    width: 32px;
+    height: 32px;
+    border-radius: 50%;
+    background: var(--danger);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    opacity: 0;
+    transition: opacity 0.15s ease;
+    pointer-events: none;
+}
+
+.progress-ring-wrap:hover .cancel-overlay {
+    opacity: 1;
+}
+
+/* ---- Queue Item Cancel Button ---- */
+.queue-item-cancel {
+    background: none;
+    border: none;
+    color: var(--text-secondary);
+    font-size: 18px;
+    line-height: 1;
+    cursor: pointer;
+    padding: 0 4px;
+    flex-shrink: 0;
+    font-family: inherit;
+    transition: color 0.15s ease;
+}
+
+.queue-item-cancel:hover {
+    color: var(--danger);
+}
+
+/* ---- Queue Footer / Cancel All ---- */
+.queue-footer {
+    border-top: 1px solid var(--border);
+    padding: 8px 14px;
+    text-align: center;
+}
+
+.queue-cancel-all {
+    background: none;
+    border: none;
+    color: var(--danger);
+    font-size: 13px;
+    font-weight: 500;
+    cursor: pointer;
+    font-family: inherit;
+    padding: 2px 0;
+}
+
+.queue-cancel-all:hover {
+    text-decoration: underline;
+}
+
+/* ---- Concurrent Downloads Input ---- */
+.concurrent-input {
+    width: 60px;
+    padding: 5px 8px;
+    border: 1px solid var(--border);
+    border-radius: var(--radius-sm);
+    background: var(--bg-secondary);
+    color: var(--text);
+    font-size: 14px;
+    font-family: inherit;
+    text-align: center;
+    outline: none;
+    -moz-appearance: textfield;
+}
+
+.concurrent-input::-webkit-outer-spin-button,
+.concurrent-input::-webkit-inner-spin-button {
+    -webkit-appearance: none;
+    margin: 0;
+}
+
+.concurrent-input:focus {
+    border-color: var(--accent);
+    box-shadow: 0 0 0 3px rgba(0, 122, 255, 0.15);
+}
+
+.setting-hint {
+    font-size: 12px;
+    color: var(--text-secondary);
 }

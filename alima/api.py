@@ -5,15 +5,19 @@ import webview
 from .config import Config
 from .auth_service import AuthService, MARKETPLACES
 from .library_service import LibraryService
+from .download_db import DownloadDB
 from .download_service import DownloadService
 
 
 class Api:
     def __init__(self):
         self.config = Config()
+        self.download_db = DownloadDB()
+        self.download_db.migrate_from_json(self.config.DOWNLOADED_FILE)
+        self.download_db.validate_files()
         self.auth_service = AuthService(self.config)
         self.library_service = LibraryService(self.config)
-        self.download_service = DownloadService(self.config)
+        self.download_service = DownloadService(self.config, self.download_db)
         self._window = None
 
     def set_window(self, window):
@@ -44,6 +48,7 @@ class Api:
         return self.library_service.get_library()
 
     def refresh_library(self):
+        self.download_db.validate_files()
         return self.library_service.refresh_library(self.auth_service)
 
     # --- Downloads ---
@@ -62,13 +67,24 @@ class Api:
     def get_download_statuses(self):
         return self.download_service.get_statuses()
 
+    def cancel_download(self, asin):
+        return self.download_service.cancel_download(asin)
+
+    def cancel_all_downloads(self):
+        return self.download_service.cancel_all()
+
     # --- Settings ---
 
     def get_settings(self):
         return {
             "download_path": self.config.download_path,
             "marketplace": self.config.marketplace,
+            "concurrent_downloads": self.config.concurrent_downloads,
         }
+
+    def set_concurrent_downloads(self, count):
+        self.config.concurrent_downloads = count
+        return {"concurrent_downloads": self.config.concurrent_downloads}
 
     def set_download_path(self, path=None):
         if path is None and self._window:

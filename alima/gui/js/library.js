@@ -114,22 +114,31 @@ const Library = {
         return row;
     },
 
+    _cancelOverlaySvg: `<svg width="14" height="14" viewBox="0 0 14 14" fill="none"><line x1="4" y1="4" x2="10" y2="10" stroke="#fff" stroke-width="1.8" stroke-linecap="round"/><line x1="10" y1="4" x2="4" y2="10" stroke="#fff" stroke-width="1.8" stroke-linecap="round"/></svg>`,
+
+    _wrapRingWithCancel(ringHtml, asin) {
+        return `<div class="progress-ring-wrap" onclick="event.stopPropagation();Library.cancelDownload('${asin}')">
+            ${ringHtml}
+            <div class="cancel-overlay">${this._cancelOverlaySvg}</div>
+        </div>`;
+    },
+
     renderStatus(asin, status) {
         if (!status || status.status === 'not_started') {
             return `<div class="book-actions"><button class="btn btn-download" onclick="Library.downloadBook('${asin}')">Download</button></div>`;
         }
 
         if (status.status === 'queued') {
-            return this.progressRing(0) + `<span class="status-badge status-queued">Queued</span>`;
+            return this._wrapRingWithCancel(this.progressRing(0), asin) + `<span class="status-badge status-queued">Queued</span>`;
         }
 
         if (status.status === 'downloading') {
             const pct = status.progress || 0;
-            return this.progressRing(pct) + `<span class="status-badge status-downloading">${pct}%</span>`;
+            return this._wrapRingWithCancel(this.progressRing(pct), asin) + `<span class="status-badge status-downloading">${pct}%</span>`;
         }
 
         if (status.status === 'decrypting') {
-            return this.progressRing(100, 'decrypting') + `<span class="status-badge status-decrypting">Decrypting</span>`;
+            return this._wrapRingWithCancel(this.progressRing(100, 'decrypting'), asin) + `<span class="status-badge status-decrypting">Decrypting</span>`;
         }
 
         if (status.status === 'done' && status.path) {
@@ -164,6 +173,8 @@ const Library = {
         return div.innerHTML;
     },
 
+    _prevStatusTypes: {},
+
     updateStatuses(statuses) {
         this.statuses = statuses || {};
         for (const [asin, status] of Object.entries(this.statuses)) {
@@ -171,12 +182,33 @@ const Library = {
             if (!row) continue;
 
             const statusEl = row.querySelector('.book-status');
+            const prevType = this._prevStatusTypes[asin];
+            const curType = status.status;
+
+            // If still downloading and type hasn't changed, let the animation
+            // loop in downloads.js handle progress updates in-place
+            if (prevType === 'downloading' && curType === 'downloading') {
+                this._prevStatusTypes[asin] = curType;
+                continue;
+            }
+
             const newHtml = this.renderStatus(asin, status);
-            // Only update DOM if content changed to avoid flicker
             if (statusEl.innerHTML !== newHtml) {
                 statusEl.innerHTML = newHtml;
             }
+            this._prevStatusTypes[asin] = curType;
         }
+    },
+
+    async cancelDownload(asin) {
+        // Immediate visual revert to download button
+        const row = document.querySelector(`.book-row[data-asin="${asin}"]`);
+        if (row) {
+            const statusEl = row.querySelector('.book-status');
+            statusEl.innerHTML = this.renderStatus(asin, null);
+        }
+        await API.cancelDownload(asin);
+        Downloads.poll();
     },
 
     async downloadBook(asin) {
@@ -184,7 +216,7 @@ const Library = {
         const row = document.querySelector(`.book-row[data-asin="${asin}"]`);
         if (row) {
             const statusEl = row.querySelector('.book-status');
-            statusEl.innerHTML = this.progressRing(0) + `<span class="status-badge status-queued">Queued</span>`;
+            statusEl.innerHTML = this._wrapRingWithCancel(this.progressRing(0), asin) + `<span class="status-badge status-queued">Queued</span>`;
         }
         try {
             const result = await API.downloadBook(asin);

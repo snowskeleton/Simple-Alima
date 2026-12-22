@@ -3,6 +3,22 @@ const App = {
         Auth.init();
         Library.init();
         Settings.init();
+        Downloads.initQueueToggle();
+
+        document.addEventListener('keydown', (e) => {
+            if (e.metaKey && e.key === ',') {
+                e.preventDefault();
+                const modal = document.getElementById('settings-modal');
+                if (modal.classList.contains('hidden')) {
+                    Settings.show();
+                } else {
+                    Settings.hide();
+                }
+            }
+            if (e.key === 'Escape') {
+                Settings.hide();
+            }
+        });
 
         // Wait for pywebview to be ready
         const waitForApi = () => new Promise(resolve => {
